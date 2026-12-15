@@ -1,0 +1,28 @@
+[project]
+name = "shamel-suite"
+version = "1.0.0"
+description = "منظومة الشامل وغرفة الطوارئ ومخالفات الأسطول"
+requires-python = ">=3.10"
+dependencies = [
+    "flet>=0.25.0,<0.28.0",
+    "pandas",
+    "openpyxl",
+    "xlrd",
+    "numpy",
+    "pillow",
+    "pypdfium2",
+]
+
+[tool.flet]
+org = "com.shamel.emergency"
+product = "الشامل"
+company = "Shamel Operations"
+copyright = "2026"
+
+[tool.flet.android.permission]
+"android.permission.READ_EXTERNAL_STORAGE" = true
+"android.permission.WRITE_EXTERNAL_STORAGE" = true
+"android.permission.MANAGE_EXTERNAL_STORAGE" = true
+
+[tool.flet.app]
+path = "."
