@@ -15,8 +15,8 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "17"
-      - run: pip install --upgrade "flet>=0.28.3"
-      - run: printf "y\ny\ny\ny\ny\n" | flet build apk
+      - run: pip install "flet==0.28.3"
+      - run: printf "y\ny\ny\ny\ny\n" | flet build apk --verbose
       - uses: actions/upload-artifact@v4
         with:
           name: Shamel-App-APK
