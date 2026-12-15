@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "منظومة الشامل وغرفة الطوارئ ومخالفات الأسطول"
 requires-python = ">=3.10"
 dependencies = [
-    "flet>=0.28.3",
+    "flet==0.28.3",
     "pandas",
     "openpyxl",
     "xlrd",
