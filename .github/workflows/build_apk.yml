@@ -18,10 +18,9 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
-      - run: pip install "flet>=0.25.0,<0.28.0"
+      - run: pip install --upgrade "flet>=0.28.3"
       - run: flet build apk
       - uses: actions/upload-artifact@v4
         with:
           name: Shamel-App-APK
           path: build/apk/*.apk
-          
