@@ -207,6 +207,7 @@ def main(page: ft.Page):
     page.title = CFG.get("APP_TITLE", "منظومة غرفة طوارئ الإسكندرية - الشامل")
     page.bgcolor = CFG.get("BG_COLOR", "#1E1E1E")
     page.padding = 0
+    page.rtl = True
 
     active_scripts = dict(BUNDLED_SCRIPTS)
     active_templates = dict(BUNDLED_TEMPLATES)
@@ -235,6 +236,7 @@ def main(page: ft.Page):
         value="",
         multiline=True,
         read_only=True,
+        rtl=True,
         min_lines=9,
         max_lines=16,
         bgcolor=CFG.get("LOG_BG", "#121212"),
@@ -361,6 +363,7 @@ def main(page: ft.Page):
         safe_page_update()
 
     txt_input = ft.TextField(
+        rtl=True,
         hint_text="أدخل القيمة المطلوبة ثم اضغط إرسال...",
         expand=True,
         bgcolor="#0B1220",
@@ -747,9 +750,9 @@ def main(page: ft.Page):
                 handler = lambda e, sn=t["script"], tl=btn_lbl: run_scripts_list(
                     [sn],
                     tl,
-                    force_latest_balance=bool((bal_date_field.value or "").strip() or (bal_hour_field.value or "").strip()),
-                    balance_date=bal_date_field.value or "",
-                    balance_hour=bal_hour_field.value or "",
+                    force_latest_balance=False,
+                    balance_date="",
+                    balance_hour="",
                 )
             else:
                 handler = lambda e, sn=t["script"], tl=btn_lbl: run_scripts_list([sn], tl)
@@ -828,9 +831,9 @@ def main(page: ft.Page):
                 on_click=lambda _: run_scripts_list(
                     all_scripts,
                     "تشغيل الكل (1 إلى 15)",
-                    force_latest_balance=True,
-                    balance_date=bal_date_field.value or "",
-                    balance_hour=bal_hour_field.value or "",
+                    force_latest_balance=False,
+                    balance_date="",
+                    balance_hour="",
                 ),
             ),
         ],
@@ -910,7 +913,6 @@ def main(page: ft.Page):
                 weight=ft.FontWeight.BOLD,
                 color=CFG.get("TEXT_PRIMARY", "#D9D9D9"),
             ),
-            bal_opts_row,
             grid_col,
             ctrl_row,
             run_all_row,
