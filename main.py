@@ -171,7 +171,7 @@ def _scan_disk_py_overrides(target_dir, scripts_map):
 
 
 def _resolve_script_key(desired_name, available_keys):
-    """مطابقة دقيقة لاسم الكود فقط (لا تعتمد على عنوان الزر أو رسالة الدفعة لمنع التطابق الخاطئ)."""
+    """مطابقة دقيقة لاسم الكود فقط لمنع التطابق الخاطئ."""
     if not desired_name:
         return None
     if desired_name in available_keys:
@@ -208,7 +208,6 @@ def main(page: ft.Page):
     page.bgcolor = CFG.get("BG_COLOR", "#1E1E1E")
     page.padding = 0
 
-    # نحتفظ بنسخة حية من الأكواد المدمجة ولا نصفّرها أبداً
     active_scripts = dict(BUNDLED_SCRIPTS)
     active_templates = dict(BUNDLED_TEMPLATES)
 
@@ -222,15 +221,7 @@ def main(page: ft.Page):
     log_lock = threading.Lock()
     log_buffer = []
     last_flush_ts = [0.0]
-
-    # معالج إذن الملفات الاختياري (يعمل فقط إذا كان مدعوماً في نسخة Flet المثبتة)
-    perm_handler = None
-    if hasattr(ft, "PermissionHandler") and hasattr(ft, "PermissionType"):
-        try:
-            perm_handler = ft.PermissionHandler()
-            page.overlay.append(perm_handler)
-        except Exception:
-            perm_handler = None
+    prefer_fallback = [False]
 
     dir_lbl = ft.Text(f"مجلد الشامل: {shamel_dir}", size=11, color=CFG.get("TEXT_MUTED", "#A6A6A6"))
     scripts_lbl = ft.Text("", size=11, weight=ft.FontWeight.BOLD, color="#4ADE80")
@@ -286,26 +277,14 @@ def main(page: ft.Page):
         log_box.value = ""
         safe_page_update()
 
-    def _on_request_storage_perm(e=None):
-        if perm_handler is None:
-            append_log(
-                "افتح إعدادات الهاتف ← التطبيقات ← منظومة الشامل ← الأذونات ← "
-                "اسمح بالوصول للملفات والوسائط (أو الوصول لكل الملفات)، ثم اضغط (إعادة فحص المجلد).\n"
-            )
-            return
-        requested_any = False
-        for p_attr in ("MANAGE_EXTERNAL_STORAGE", "STORAGE"):
-            ptype = getattr(ft.PermissionType, p_attr, None)
-            if ptype is not None:
-                try:
-                    perm_handler.request_permission(ptype)
-                    requested_any = True
-                except Exception:
-                    pass
-        if requested_any:
-            append_log("تم إرسال طلب إذن الوصول للملفات. بعد الموافقة اضغط (إعادة فحص المجلد).\n")
-        else:
-            append_log("تعذر فتح نافذة الإذن تلقائياً؛ امنح الإذن يدوياً من إعدادات التطبيق.\n")
+    def _on_perm_help(e=None):
+        append_log(
+            "إرشادات الوصول للملفات (أندرويد 11+):\n"
+            "1) افتح إعدادات الهاتف ← التطبيقات ← منظومة الشامل ← الأذونات ← "
+            "اسمح بالوصول لكل الملفات (أو الملفات والوسائط).\n"
+            "2) ارجع للتطبيق واضغط (إعادة فحص المجلد).\n"
+            "3) أو اضغط (اختيار شيت) لاختيار شيتات الإكسل مباشرة من أي مكان.\n"
+        )
 
     perm_msg_lbl = ft.Text("", size=11, color="#FEF3C7")
     perm_banner = ft.Container(
@@ -328,12 +307,12 @@ def main(page: ft.Page):
                     spacing=6,
                     controls=[
                         ft.ElevatedButton(
-                            "طلب إذن الملفات",
+                            "إرشادات الإذن",
                             bgcolor="#D97706",
                             color="#FFFFFF",
                             height=36,
                             expand=True,
-                            on_click=_on_request_storage_perm,
+                            on_click=_on_perm_help,
                         ),
                         ft.ElevatedButton(
                             "إعادة فحص المجلد",
@@ -351,6 +330,7 @@ def main(page: ft.Page):
 
     def refresh_status(scan_disk=False):
         if scan_disk:
+            prefer_fallback[0] = False
             added, upd = _scan_disk_py_overrides(shamel_dir, active_scripts)
             if added or upd:
                 append_log(f"تم تحديث أكواد من المجلد: جديد={added} | محدث={upd}\n")
@@ -360,25 +340,24 @@ def main(page: ft.Page):
         scripts_lbl.color = "#4ADE80" if n_scripts > 0 else "#F87171"
 
         can_list, msg, xcnt = _check_folder_access(shamel_dir)
-        if can_list and xcnt > 0:
+        _, _, fb_xcnt = _check_folder_access(_get_fallback_dir())
+        if can_list and xcnt > 0 and not prefer_fallback[0]:
             excel_lbl.value = f"ملفات إكسل بالمجلد: {xcnt}"
             excel_lbl.color = "#93C5FD"
             perm_banner.visible = False
+        elif fb_xcnt > 0:
+            excel_lbl.value = f"ملفات إكسل بالمجلد البديل (نشط): {fb_xcnt} | بمجلد الشامل: {xcnt}"
+            excel_lbl.color = "#93C5FD"
+            perm_banner.visible = False
         else:
-            _, _, fb_xcnt = _check_folder_access(_get_fallback_dir())
-            if fb_xcnt > 0:
-                excel_lbl.value = f"ملفات إكسل بالمجلد: {xcnt} | بالمجلد البديل: {fb_xcnt}"
-                excel_lbl.color = "#93C5FD"
-                perm_banner.visible = False
-            else:
-                excel_lbl.value = f"ملفات إكسل بالمجلد: {xcnt} ({'مجلد غير مقروء' if not can_list else 'تحقق من الإذن'})"
-                excel_lbl.color = "#FBBF24"
-                perm_msg_lbl.value = (
-                    f"{msg}\n"
-                    "الأكواد الـ 15 مدمجة وتعمل من داخل التطبيق، لكن لقراءة شيتات الإكسل اسمح بإذن الملفات من "
-                    "إعدادات التطبيق أو استخدم زر (اختيار شيت)."
-                )
-                perm_banner.visible = True
+            excel_lbl.value = f"ملفات إكسل بالمجلد: {xcnt} ({'مجلد غير مقروء' if not can_list else 'تحقق من الإذن'})"
+            excel_lbl.color = "#FBBF24"
+            perm_msg_lbl.value = (
+                f"{msg}\n"
+                "الأكواد الـ 15 مدمجة وتعمل من داخل التطبيق، لكن لقراءة شيتات الإكسل اسمح بإذن الملفات من "
+                "إعدادات التطبيق أو استخدم زر (اختيار شيت)."
+            )
+            perm_banner.visible = True
         safe_page_update()
 
     txt_input = ft.TextField(
@@ -389,6 +368,26 @@ def main(page: ft.Page):
         border_color="#475569",
         text_size=12,
     )
+
+    bal_date_field = ft.TextField(
+        label="تاريخ رصيد 15 (اختياري)",
+        hint_text="18/12/2026 أو اتركه فاضي",
+        bgcolor="#0B1220",
+        color="#FFFFFF",
+        border_color="#475569",
+        text_size=12,
+        expand=True,
+    )
+    bal_hour_field = ft.TextField(
+        label="ساعة رصيد 15 (اختياري)",
+        hint_text="08:00 أو اتركه فاضي",
+        bgcolor="#0B1220",
+        color="#FFFFFF",
+        border_color="#475569",
+        text_size=12,
+        expand=True,
+    )
+    bal_opts_row = ft.Row(spacing=6, controls=[bal_date_field, bal_hour_field])
 
     def request_stop(e=None):
         stop_event.set()
@@ -415,26 +414,6 @@ def main(page: ft.Page):
             txt_input.value = ""
             safe_page_update()
 
-    bal_date_field = ft.TextField(
-        label="تاريخ رصيد 15 (اختياري)",
-        hint_text="مثال: 18/12/2026 أو اتركه لآخر رصيد",
-        bgcolor="#0B1220",
-        color="#FFFFFF",
-        border_color="#475569",
-        text_size=12,
-        expand=True,
-    )
-    bal_hour_field = ft.TextField(
-        label="ساعة رصيد 15 (اختياري)",
-        hint_text="مثال: 08:00 أو اتركه لآخر رصيد",
-        bgcolor="#0B1220",
-        color="#FFFFFF",
-        border_color="#475569",
-        text_size=12,
-        expand=True,
-    )
-    bal_opts_row = ft.Row(spacing=6, controls=[bal_date_field, bal_hour_field])
-
     btn_send = ft.ElevatedButton(
         "إرسال",
         bgcolor="#2563EB",
@@ -447,6 +426,7 @@ def main(page: ft.Page):
         nonlocal shamel_dir
         if e.path and os.path.isdir(e.path):
             shamel_dir = e.path
+            prefer_fallback[0] = False
             append_log(f"تم تغيير مجلد الشامل إلى: {shamel_dir}\n")
             refresh_status(scan_disk=True)
 
@@ -454,38 +434,50 @@ def main(page: ft.Page):
         if not e.files:
             return
         fallback_dir = _get_fallback_dir()
-        copied = []
-        used_fallback = False
+        valid_files = []
         for fobj in e.files:
             src_p = getattr(fobj, "path", None)
             fname = getattr(fobj, "name", None) or (os.path.basename(src_p) if src_p else "")
             if src_p and os.path.isfile(src_p) and fname:
-                placed = False
-                if os.path.isdir(shamel_dir):
-                    try:
-                        dst_p = os.path.join(shamel_dir, fname)
-                        if os.path.abspath(src_p) != os.path.abspath(dst_p):
-                            shutil.copy2(src_p, dst_p)
-                        copied.append(fname)
-                        placed = True
-                    except (PermissionError, OSError):
-                        pass
-                if not placed:
-                    try:
-                        dst_p = os.path.join(fallback_dir, fname)
-                        if os.path.abspath(src_p) != os.path.abspath(dst_p):
-                            shutil.copy2(src_p, dst_p)
-                        copied.append(fname)
-                        used_fallback = True
-                    except Exception as exc:
-                        append_log(f"تعذر نسخ الملف ({fname}): {exc}\n")
-            elif fname:
-                copied.append(fname)
+                valid_files.append((src_p, fname))
+
+        if not valid_files:
+            append_log("لم يتم استلام مسارات صالحة للملفات المختارة.\n")
+            return
+
+        # نجرّب وضع جميع ملفات الدفعة معاً في مجلد واحد (حتى لا تنقسم بين مجلدين)
+        target_dir = shamel_dir
+        used_fallback = False
+        copied = []
+        if os.path.isdir(shamel_dir):
+            try:
+                for src_p, fname in valid_files:
+                    dst_p = os.path.join(shamel_dir, fname)
+                    if os.path.abspath(src_p) != os.path.abspath(dst_p):
+                        shutil.copy2(src_p, dst_p)
+                    copied.append(fname)
+            except (PermissionError, OSError):
+                copied.clear()
+                used_fallback = True
+        else:
+            used_fallback = True
+
+        if used_fallback:
+            target_dir = fallback_dir
+            for src_p, fname in valid_files:
+                try:
+                    dst_p = os.path.join(fallback_dir, fname)
+                    if os.path.abspath(src_p) != os.path.abspath(dst_p):
+                        shutil.copy2(src_p, dst_p)
+                    copied.append(fname)
+                except Exception as exc:
+                    append_log(f"تعذر نسخ الملف ({fname}): {exc}\n")
+
+        prefer_fallback[0] = used_fallback
         if copied:
-            target_shown = fallback_dir if used_fallback else shamel_dir
-            append_log(f"تم تجهيز الملفات ({', '.join(copied)}) داخل: {target_shown}\n")
+            append_log(f"تم تجهيز الملفات ({', '.join(copied)}) داخل: {target_dir}\n")
             if used_fallback:
-                append_log("تنبيه: استخدم المجلد البديل القابل للكتابة بسبب قيود صلاحية مجلد Download.\n")
+                append_log("تنبيه: تم استخدام المجلد البديل القابل للكتابة بسبب قيود صلاحية مجلد Download.\n")
         refresh_status(scan_disk=False)
 
     dir_picker = ft.FilePicker(on_result=on_dir_picked)
@@ -517,11 +509,13 @@ def main(page: ft.Page):
     )
 
     def _choose_work_dir():
+        fallback_dir = _get_fallback_dir()
+        fb_ok, _, fb_xcnt = _check_folder_access(fallback_dir)
+        if prefer_fallback[0] and fb_ok and fb_xcnt > 0:
+            return fallback_dir
         can_list, _, xcnt = _check_folder_access(shamel_dir)
         if can_list and xcnt > 0:
             return shamel_dir
-        fallback_dir = _get_fallback_dir()
-        fb_ok, _, fb_xcnt = _check_folder_access(fallback_dir)
         if fb_ok and fb_xcnt > 0:
             return fallback_dir
         if os.path.isdir(shamel_dir):
@@ -771,7 +765,6 @@ def main(page: ft.Page):
             )
         grid_col.controls.append(ft.Row(spacing=6, controls=row_btns))
 
-    # تشغيل أول 6 أكواد فقط مع بعض بالترتيب (1 إلى 6)
     first_six_scripts = [
         t["script"]
         for t in GRID_TASKS
@@ -912,7 +905,7 @@ def main(page: ft.Page):
     refresh_status(scan_disk=False)
     append_log(
         f"جاهز للتشغيل — الأكواد الجاهزة داخل التطبيق: {len(active_scripts)} "
-        f"(15 زرار + زر تشغيل أول 6 مع بعض + زر 15 آخر رصيد).\n"
+        f"(15 زرار + زر تشغيل أول 6 مع بعض + حقول تاريخ/ساعة زر 15).\n"
     )
 
 
