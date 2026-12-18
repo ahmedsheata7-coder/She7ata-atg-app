@@ -770,6 +770,7 @@ def main(page: ft.Page):
         for t in GRID_TASKS
         if (t.get("num") or t.get("id")) in (1, 2, 3, 4, 5, 6) and t.get("script")
     ] or [t["script"] for t in GRID_TASKS[:6] if t.get("script")]
+    all_scripts = [t["script"] for t in GRID_TASKS if t.get("script")]
 
     ctrl_row = ft.Row(
         spacing=6,
@@ -809,6 +810,32 @@ def main(page: ft.Page):
         ],
     )
 
+    run_all_row = ft.Row(
+        spacing=6,
+        controls=[
+            ft.ElevatedButton(
+                content=ft.Text(
+                    "▶ تشغيل الكل (1-15)",
+                    size=12,
+                    color="#FFFFFF",
+                    text_align=ft.TextAlign.CENTER,
+                    max_lines=1,
+                ),
+                bgcolor="#7C3AED",
+                color="#FFFFFF",
+                height=44,
+                expand=True,
+                on_click=lambda _: run_scripts_list(
+                    all_scripts,
+                    "تشغيل الكل (1 إلى 15)",
+                    force_latest_balance=True,
+                    balance_date=bal_date_field.value or "",
+                    balance_hour=bal_hour_field.value or "",
+                ),
+            ),
+        ],
+    )
+
     body_col = ft.Column(
         scroll=ft.ScrollMode.AUTO,
         expand=True,
@@ -829,6 +856,12 @@ def main(page: ft.Page):
                             CFG.get("APP_SUBTITLE", ""),
                             size=11,
                             color=CFG.get("TEXT_MUTED", "#A6A6A6"),
+                        ),
+                        ft.Text(
+                            CFG.get("APP_CREDIT", "إعداد وتصميم: أحمد محمد شحاته"),
+                            size=12,
+                            weight=ft.FontWeight.BOLD,
+                            color="#FDE68A",
                         ),
                     ],
                 ),
@@ -880,6 +913,7 @@ def main(page: ft.Page):
             bal_opts_row,
             grid_col,
             ctrl_row,
+            run_all_row,
             status_lbl,
             save_btn,
             prog,
@@ -887,6 +921,21 @@ def main(page: ft.Page):
             quick_files_col,
             input_row,
             log_box,
+            ft.Container(
+                padding=ft.padding.only(top=6, bottom=12),
+                content=ft.Row(
+                    controls=[
+                        ft.Text(
+                            CFG.get("APP_CREDIT", "إعداد وتصميم: أحمد محمد شحاته"),
+                            size=12,
+                            weight=ft.FontWeight.BOLD,
+                            color="#93C5FD",
+                            text_align=ft.TextAlign.CENTER,
+                            expand=True,
+                        ),
+                    ],
+                ),
+            ),
         ],
     )
 
