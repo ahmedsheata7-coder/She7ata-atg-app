@@ -746,8 +746,8 @@ def main(page: ft.Page):
             if is_bal_15:
                 handler = lambda e, sn=t["script"], tl=btn_lbl: run_scripts_list(
                     [sn],
-                    f"{tl} (آخر رصيد / مخصص)",
-                    force_latest_balance=True,
+                    tl,
+                    force_latest_balance=bool((bal_date_field.value or "").strip() or (bal_hour_field.value or "").strip()),
                     balance_date=bal_date_field.value or "",
                     balance_hour=bal_hour_field.value or "",
                 )
